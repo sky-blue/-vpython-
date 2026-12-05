@@ -451,6 +451,19 @@ def add_ship(world_pos=None, exact_point=None):
         0
     )
 
+    # 우주선 추가 시점의 태양과 지구 위치
+    initial_sun_pos = rotate2d(
+        vector(-MU, 0, 0), sim_time
+    )
+
+    initial_earth_pos = rotate2d(
+        vector(1 - MU, 0, 0), sim_time
+    )
+
+    # 초기 태양 및 지구 거리 (AU)
+    initial_sun_distance = mag(r - initial_sun_pos)
+    initial_earth_distance = mag(r - initial_earth_pos)
+
     # 우주선 번호
     ship_count += 1
 
@@ -502,7 +515,10 @@ def add_ship(world_pos=None, exact_point=None):
         "v": v,
 
         "body": body,
-        "label": ship_label
+        "label": ship_label,
+
+        "initial_sun_distance": initial_sun_distance,
+        "initial_earth_distance": initial_earth_distance
     }
 
     ships.append(ship)
@@ -777,6 +793,7 @@ def update_visual_positions():
 # ============================================================
 
 last_time = time.perf_counter()
+last_report_time = time.perf_counter()
 
 while True:
 
@@ -788,25 +805,18 @@ while True:
     real_dt = now - last_time
     last_time = now
 
-    # 갑작스러운 지연으로 시간 간격이 지나치게 커지는 것 방지
+    # 갑작스러운 지연 방지
     real_dt = min(real_dt, 0.05)
 
     # 배속에 따른 무차원 시간 간격
-    total_dt = (
-        OMEGA
-        * real_dt
-        * current_speed
-    )
+    total_dt = OMEGA * real_dt * current_speed
 
-    # 일시정지 상태가 아니면 물리 계산
+    # 물리 계산
     if total_dt > 0:
 
-        # 적분 간격을 여러 개로 나눔
         steps = max(
             1,
-            math.ceil(
-                total_dt / MAX_INTEGRATION_STEP
-            )
+            math.ceil(total_dt / MAX_INTEGRATION_STEP)
         )
 
         dt = total_dt / steps
@@ -815,7 +825,6 @@ while True:
 
             current_t = sim_time
 
-            # 모든 우주선 운동 계산
             for ship in ships:
 
                 new_r, new_v = rk4_step(
@@ -825,7 +834,6 @@ while True:
                     dt
                 )
 
-                # XY 평면 운동으로 제한
                 ship["r"] = vector(
                     new_r.x,
                     new_r.y,
@@ -839,6 +847,87 @@ while True:
                 )
 
             sim_time += dt
+
+    # ========================================================
+    # 화면 위치 업데이트
+    # ========================================================
+
+    update_visual_positions()
+
+    for ship in ships:
+
+        world_pos = ship["r"] * R
+
+        ship["body"].pos = world_pos
+
+        ship["label"].pos = (
+            world_pos + vector(0, 0.2, 0)
+        )
+
+    # ========================================================
+    # 우주선 거리 정보 출력 (1초마다)
+    # ========================================================
+
+    now_report = time.perf_counter()
+
+    if now_report - last_report_time >= 1.0:
+
+        last_report_time = now_report
+
+        for ship in ships:
+
+            # 현재 태양과 지구 위치
+            sun_pos_now = rotate2d(
+                vector(-MU, 0, 0), sim_time
+            )
+
+            earth_pos_now = rotate2d(
+                vector(1 - MU, 0, 0), sim_time
+            )
+
+            # 현재 거리
+            sun_distance = mag(
+                ship["r"] - sun_pos_now
+            )
+
+            earth_distance = mag(
+                ship["r"] - earth_pos_now
+            )
+
+            # 초기 거리와 비교한 오차
+            sun_error = (
+                sun_distance - ship["initial_sun_distance"]
+            )
+
+            earth_error = (
+                earth_distance - ship["initial_earth_distance"]
+            )
+
+            # 회전좌표계로 변환
+            rotating_pos = to_rotating(
+                ship["r"], sim_time
+            )
+
+            # 가장 가까운 라그랑주점 탐색
+            nearest_name = None
+            nearest_distance = float("inf")
+
+            for name, p in lagrange_points.items():
+
+                d = mag(rotating_pos - p)
+
+                if d < nearest_distance:
+                    nearest_distance = d
+                    nearest_name = name
+
+            # 출력
+            print(
+                f"\n[{ship['name']}]\n"
+                f"태양 거리 오차: {sun_error * R:+.6f} AU\n"
+                f"지구 거리 오차: {earth_error * R:+.6f} AU\n"
+                f"가까운 라그랑주점과의 거리: "
+                f"{nearest_name}, {nearest_distance * R:.6f} AU"
+            )
 
     # ========================================================
     # 화면 위치 업데이트
