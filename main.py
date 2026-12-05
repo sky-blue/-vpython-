@@ -923,25 +923,8 @@ while True:
             # 출력
             print(
                 f"\n[{ship['name']}]\n"
-                f"태양 거리 오차: {sun_error * R:+.6f} AU\n"
-                f"지구 거리 오차: {earth_error * R:+.6f} AU\n"
+                f"태양 거리 오차: {sun_error:+.6f} AU\n"
+                f"지구 거리 오차: {earth_error:+.6f} AU\n"
                 f"가까운 라그랑주점과의 거리: "
-                f"{nearest_name}, {nearest_distance * R:.6f} AU"
+                f"{nearest_name}, {nearest_distance:.6f} AU"
             )
-
-    # ========================================================
-    # 화면 위치 업데이트
-    # ========================================================
-
-    update_visual_positions()
-
-    for ship in ships:
-
-        # 물리 계산 위치를 화면 좌표로 변환
-        world_pos = ship["r"] * R
-
-        ship["body"].pos = world_pos
-
-        ship["label"].pos = (
-            world_pos + vector(0, 0.2, 0)
-        )
